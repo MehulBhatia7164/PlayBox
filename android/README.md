@@ -8,10 +8,12 @@ Needs Android 10 or newer.
 
 ## Easiest way to get the APK (no Android Studio)
 
-1. Create a free GitHub repository and upload everything in this folder.
+1. Push the repository to GitHub.
 2. Open the **Actions** tab, choose **Build Android APK**, press **Run workflow**.
 3. When it finishes (about 5 minutes), open the run and download the **Playbox-debug-apk** artifact.
 4. Unzip it, copy `app-debug.apk` to your phone and open it. Allow "Install unknown apps" for your file manager when asked.
+
+Tagged releases (`v1.0.0`) build the APK and the Windows installer automatically and attach them to a GitHub Release.
 
 ## Build it yourself
 

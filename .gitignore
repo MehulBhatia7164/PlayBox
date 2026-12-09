@@ -27,9 +27,3 @@ desktop.ini
 .idea/
 .vscode/
 *.swp
-# Build outputs (publish these on the Releases page instead)
-*.exe
-*.msi
-*.apk
-/windows/dist/
-/windows/dist-installer/

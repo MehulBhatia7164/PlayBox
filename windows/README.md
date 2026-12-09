@@ -17,7 +17,7 @@ npm start
 npm run build
 ```
 
-The installer and a portable `.exe` appear in the `dist` folder.
+The installer appears in the `dist` folder.
 
 ## First use
 

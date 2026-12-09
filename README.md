@@ -23,8 +23,7 @@ Get the latest build from the [Releases](../../releases) page:
 | Platform | File |
 |----------|------|
 | Windows installer | `Playbox-Setup-1.0.0.exe` |
-| Windows portable | `Playbox-1.0.0-portable.exe` |
-| Android | `Playbox-1.0.0-android-debug.apk` |
+| Android | `Playbox-1.0.0-android.apk` |
 
 On Android, allow "Install unknown apps" for your file manager the first time.
 
@@ -42,7 +41,7 @@ Quick start:
 cd windows
 npm install
 npm start          # run
-npm run build      # build installer + portable exe into dist/
+npm run build      # build installer into dist/
 
 # Android app
 cd android
