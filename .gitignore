@@ -11,6 +11,12 @@ node_modules/
 /android/local.properties
 *.apk
 *.aab
+*.exe
+*.msi
+*.dmg
+*.zip
+*.7z
+*.blockmap
 *.keystore
 *.jks
 
