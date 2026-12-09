@@ -20,10 +20,7 @@ Playbox scans your music folder, reads tags and embedded covers, finds missing c
 
 Get the latest build from the [Releases](../../releases) page:
 
-| Platform | File |
-|----------|------|
-| Windows installer | `Playbox-Setup-1.0.0.exe` |
-| Android | `Playbox-1.0.0-android.apk` |
+Windows and Android builds are attached to each release. No exe or APK files are stored in the repo itself.
 
 On Android, allow "Install unknown apps" for your file manager the first time.
 
