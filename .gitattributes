@@ -1,0 +1,29 @@
+# Normalise line endings: store LF in the repo, let Git convert on checkout
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.iss text eol=crlf
+
+# Shell scripts and Gradle wrapper must stay LF
+*.sh text eol=lf
+gradlew text eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.exe binary
+*.apk binary
+*.zip binary
+*.jar binary
+
+# Keep lockfiles out of diffs
+package-lock.json -diff linguist-generated=true
+
+# Language stats
+*.html linguist-detectable

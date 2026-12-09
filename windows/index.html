@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data: https:; media-src file: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'">
+  <title>Playbox</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="titlebar">
+    <div class="tb-left">
+      <button class="ib nd" id="btnMenu" title="Menu" data-ic="more" data-size="22"></button>
+      <button class="ib nd" id="btnBack" title="Back" data-ic="back" data-size="26"></button>
+      <button class="ib nd" id="btnFwd" title="Forward" data-ic="forward" data-size="26"></button>
+    </div>
+    <div class="tb-center">
+      <button class="homebtn nd" id="btnHome" title="Home" data-ic="home" data-size="24"></button>
+      <div class="gsearch nd">
+        <span class="si" data-ic="search" data-size="22"></span>
+        <input id="gsearch" placeholder="What do you want to play?" spellcheck="false">
+      </div>
+    </div>
+    <div class="tb-right">
+      <button class="avatar nd" id="btnAvatar" title="Settings" data-ic="music" data-size="18"></button>
+      <div class="wc nd">
+        <button id="wMin" data-ic="min" data-size="14"></button>
+        <button id="wMax" data-ic="max" data-size="12"></button>
+        <button id="wClose" data-ic="close" data-size="16"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="layout">
+    <aside id="sidebar" class="panel">
+      <div class="sb-head">
+        <h2>Your Library</h2>
+        <button class="pill" id="btnCreate"><span data-ic="plus" data-size="18"></span>Create</button>
+        <button class="ib" id="btnExpand" title="Expand" data-ic="expand" data-size="18"></button>
+      </div>
+      <div class="chips" id="chips">
+        <button class="chip on" data-f="playlists">Playlists</button>
+        <button class="chip" data-f="albums">Albums</button>
+        <button class="chip" data-f="artists">Artists</button>
+      </div>
+      <div class="sb-tools">
+        <button class="ib" id="btnLibSearch" data-ic="search" data-size="18"></button>
+        <input id="libSearch" class="hidden" placeholder="Search in library" spellcheck="false">
+        <span class="grow"></span>
+        <button class="sortlink" id="btnLibSort"><span id="libSortLabel">Recents</span><span data-ic="list" data-size="16"></span></button>
+      </div>
+      <div id="libList"></div>
+      <div class="resizer" id="resizer"></div>
+    </aside>
+    <main id="main" class="panel"></main>
+    <aside id="right" class="panel"></aside>
+  </div>
+
+  <footer id="player">
+    <div class="pl-left">
+      <div id="pCover"></div>
+      <div class="pmeta"><div id="pTitle"></div><div id="pArtist"></div></div>
+      <button class="ib" id="pLike" data-ic="heart" data-size="18"></button>
+    </div>
+    <div class="pl-center">
+      <div class="ctrls">
+        <button class="ib" id="bShuffle" title="Shuffle (S)" data-ic="shuffle" data-size="20"></button>
+        <button class="ib" id="bPrev" title="Previous (←)" data-ic="prev" data-size="24"></button>
+        <button class="playbtn" id="bPlay" title="Play / Pause (Space)" data-ic="play" data-size="20"></button>
+        <button class="ib" id="bNext" title="Next (→)" data-ic="next" data-size="24"></button>
+        <button class="ib" id="bRepeat" title="Repeat (R)" data-ic="repeat" data-size="20"></button>
+      </div>
+      <div class="seekrow">
+        <span id="tCur">0:00</span>
+        <input type="range" id="seek" min="0" max="1000" value="0">
+        <span id="tDur">0:00</span>
+      </div>
+    </div>
+    <div class="pl-right">
+      <button class="ib" id="bQueue" title="Now playing panel" data-ic="queue" data-size="20"></button>
+      <button class="ib" id="bMute" title="Mute (M)" data-ic="volume" data-size="20"></button>
+      <input type="range" id="vol" min="0" max="100" value="80">
+    </div>
+  </footer>
+
+  <div id="task" class="hidden">
+    <div class="task-top"><b id="taskTitle"></b><button class="pill sm" id="taskCancel">Cancel</button></div>
+    <div class="bar"><i id="taskBar"></i></div>
+    <div class="task-sub"><span id="taskCount"></span><span id="taskEta"></span></div>
+    <div class="task-label" id="taskLabel"></div>
+  </div>
+  <div id="toast"></div>
+  <div id="menu"></div>
+  <div id="modal"></div>
+  <script src="app.js"></script>
+</body>
+</html>

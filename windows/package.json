@@ -1,0 +1,24 @@
+{
+  "name": "playbox",
+  "productName": "Playbox",
+  "version": "1.0.0",
+  "description": "Local music player with playlists, online cover art and a Spotify-style layout",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win"
+  },
+  "dependencies": {
+    "music-metadata": "^7.14.0"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.local.playbox",
+    "productName": "Playbox",
+    "files": ["main.js", "preload.js", "index.html", "styles.css", "app.js", "icon.png", "package.json"],
+    "win": { "target": ["nsis", "portable"], "icon": "icon.ico" }
+  }
+}

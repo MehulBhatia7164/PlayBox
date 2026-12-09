@@ -1,0 +1,9 @@
+{
+  "appId": "com.playbox.app",
+  "appName": "Playbox",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Playbox</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="page"></div>
+  <div id="detail" class="hidden"></div>
+
+  <div id="mini" class="hidden">
+    <div class="mini-main">
+      <div id="mCover"></div>
+      <div class="mini-meta"><div id="mTitle"></div><div id="mArtist"></div></div>
+      <button class="ib" id="mDevice" data-ic="devices" data-size="26"></button>
+      <button class="ib" id="mLike"></button>
+      <button class="ib" id="mPlay"></button>
+    </div>
+    <div class="mini-bar"><i id="mBar"></i></div>
+  </div>
+
+  <nav id="tabs">
+    <button class="tab on" data-tab="home"><span class="ti"></span><span>Home</span></button>
+    <button class="tab" data-tab="search"><span class="ti"></span><span>Search</span></button>
+    <button class="tab" data-tab="library"><span class="ti"></span><span>Your Library</span></button>
+    <button class="tab" data-tab="settings"><span class="ti"></span><span>Settings</span></button>
+    <button class="tab" data-tab="create"><span class="ti"></span><span>Create</span></button>
+  </nav>
+
+  <div id="np" class="hidden">
+    <div class="np-top">
+      <button class="ib" id="npClose" data-ic="chevDown" data-size="30"></button>
+      <div class="np-from"><small>Playing from</small><b id="npFrom"></b></div>
+      <button class="ib" id="npMore" data-ic="moreV" data-size="24"></button>
+    </div>
+    <div class="np-scroll">
+      <div id="npCover"></div>
+      <div class="np-info">
+        <div class="np-txt"><div id="npTitle"></div><div id="npArtist"></div></div>
+        <button class="ib" id="npLike"></button>
+      </div>
+      <div class="np-seek">
+        <input type="range" id="seek" min="0" max="1000" value="0">
+        <div class="np-times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+      </div>
+      <div class="np-ctrl">
+        <button class="ib" id="bShuffle" data-ic="shuffle" data-size="26"></button>
+        <button class="ib" id="bPrev" data-ic="prev" data-size="38"></button>
+        <button class="np-play" id="bPlay"></button>
+        <button class="ib" id="bNext" data-ic="next" data-size="38"></button>
+        <button class="ib" id="bRepeat" data-size="26"></button>
+      </div>
+      <div class="np-queue" id="npQueue"></div>
+    </div>
+  </div>
+
+  <div id="task" class="hidden">
+    <div class="task-top"><b id="taskTitle"></b><button class="pill sm" id="taskCancel">Cancel</button></div>
+    <div class="bar"><i id="taskBar"></i></div>
+    <div class="task-sub"><span id="taskCount"></span><span id="taskEta"></span></div>
+    <div class="task-label" id="taskLabel"></div>
+  </div>
+  <div id="toast"></div>
+  <div id="sheet"></div>
+  <div id="modal"></div>
+  <script src="bridge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
