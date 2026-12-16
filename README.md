@@ -16,6 +16,21 @@ Playbox scans your music folder, reads tags and embedded covers, finds missing c
 - **Windows:** keyboard shortcuts, playlist storage in a synced folder (OneDrive, Google Drive, Dropbox) so several PCs share playlists
 - **Android:** background playback with notification and lock-screen controls, cover lookups in a background service (Android 10+)
 
+## Screenshots
+
+### Windows
+
+| Home | Playlist | Settings |
+|:---:|:---:|:---:|
+| <img src="screenshots/pc-home.png" alt="Windows home screen" width="300"> | <img src="screenshots/pc-playlist.png" alt="Windows playlist screen" width="300"> | <img src="screenshots/pc-settings.png" alt="Windows settings screen" width="300"> |
+
+### Android
+
+| Home | Playlist | Settings |
+|:---:|:---:|:---:|
+| <img src="screenshots/android-home.png" alt="Android home screen" width="220"> | <img src="screenshots/android-playlist.png" alt="Android playlist screen" width="220"> | <img src="screenshots/android-settings.png" alt="Android settings screen" width="220"> |
+
+
 ## Download
 
 Get the latest build from the [Releases](../../releases) page:
