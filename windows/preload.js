@@ -27,5 +27,8 @@ contextBridge.exposeInMainWorld('playbox', {
   fetchArt: (url) => ipcRenderer.invoke('meta:art', url),
 
   exportPlaylist: (pl) => ipcRenderer.invoke('playlist:export', pl),
-  importPlaylist: () => ipcRenderer.invoke('playlist:import')
+  importPlaylist: () => ipcRenderer.invoke('playlist:import'),
+
+  artistInfo: (name) => ipcRenderer.invoke('meta:artist', name),
+  linkDownload: (taskId, url, mode, folder) => ipcRenderer.invoke('linkdl:run', { taskId, url, mode, folder })
 });

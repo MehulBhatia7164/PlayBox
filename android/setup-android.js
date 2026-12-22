@@ -56,8 +56,12 @@ if (!x.includes('.PlaybackService')) {
 if (!x.includes('.ArtService')) {
   x = x.replace('</application>', '    <service android:name=".ArtService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>');
 }
+/* Portrait only — no landscape, anywhere in the app */
+if (/<activity\s+android:name="\.MainActivity"[^>]*>/.test(x) && !x.includes('android:screenOrientation')) {
+  x = x.replace(/(<activity\s+android:name="\.MainActivity")/, '$1\n        android:screenOrientation="portrait"');
+}
 fs.writeFileSync(mf, x);
-console.log('✓ manifest patched');
+console.log('✓ manifest patched (incl. portrait lock)');
 
 /* 4. minSdk 29 (Android 10+): needed for the Downloads export and media notification */
 const vg = path.join(android, 'variables.gradle');

@@ -4,7 +4,7 @@
 ; (electron-builder creates dist\win-unpacked, which this script packages)
 
 #define MyAppName "Playbox"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Playbox"
 #define MyAppExeName "Playbox.exe"
 #define BuildDir "dist\win-unpacked"

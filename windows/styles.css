@@ -212,6 +212,7 @@ textarea.inp{resize:none;height:100%;min-height:220px;user-select:text}
 
 /* progress card */
 #task{position:fixed;right:16px;bottom:100px;width:360px;background:var(--panel2);border-radius:10px;padding:14px 16px;z-index:65;box-shadow:0 8px 30px #000a}
+#taskPin{opacity:.5}#taskPin.on{opacity:1;background:#1db95433}
 .task-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
 .task-top b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar{height:8px;border-radius:4px;background:#ffffff26;overflow:hidden;position:relative}
@@ -223,3 +224,11 @@ textarea.inp{resize:none;height:100%;min-height:220px;user-select:text}
 
 #bRepeat,#bShuffle{position:relative}
 #bRepeat.on::after,#bShuffle.on::after{content:'';position:absolute;bottom:1px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--green)}
+
+#linkdlUrl{width:100%;margin:10px 0;padding:10px;resize:vertical;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px}
+#linkdlUrl:focus{border-color:var(--green)}
+.np-card{background:var(--panel2);border-radius:8px;padding:14px;margin-top:16px}
+#right .np-card h4{margin:0 0 8px}
+.np-about img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;margin-bottom:12px}
+.np-row{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+.np-row span{color:var(--sub)}.np-row b{text-align:right;overflow-wrap:anywhere}

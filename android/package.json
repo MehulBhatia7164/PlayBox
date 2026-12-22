@@ -1,6 +1,6 @@
 {
   "name": "playbox-android",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Playbox for Android: local music player with a Spotify-style mobile layout",
   "private": true,
   "scripts": {

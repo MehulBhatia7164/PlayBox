@@ -45,6 +45,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Native side of Playbox. Replaces the Electron main process:
@@ -471,20 +475,15 @@ public class PlayboxPlugin extends Plugin {
                     boolean same = known.has(rel) && Math.abs(known.optDouble(rel, -1) - mtime) < 1;
                     String title = clean(c.getString(2));
                     if (!same) {
-                        long id = c.getLong(0), albumId = c.getLong(5);
+                        long id = c.getLong(0);
                         if (title.isEmpty()) {
                             title = new File(data).getName();
                             int dot = title.lastIndexOf('.');
                             if (dot > 0) title = title.substring(0, dot);
                         }
                         String album = clean(c.getString(4)), artist = clean(c.getString(3));
-                        String key = albumKey(album, artist, albumId);
-                        String cover;
-                        if (key != null && albumCover.containsKey(key) && albumCover.get(key) != null) cover = albumCover.get(key);
-                        else {
-                            cover = extractCover(data, id, key != null);
-                            if (key != null && cover != null) albumCover.put(key, cover);
-                        }
+                        // Only the picture inside this file: Android thumbnails and album names can be shared by a whole folder.
+                        String cover = extractCover(data, id, false);
                         JSObject e = new JSObject();
                         e.put("title", title);
                         e.put("artist", artist);
@@ -577,5 +576,171 @@ public class PlayboxPlugin extends Plugin {
     public void stopNowPlaying(PluginCall call) {
         PlaybackService.stop();
         call.resolve();
+    }
+
+    /* ---------------- paste-a-link bulk downloader ---------------- */
+    private static final java.util.Set<String> AUDIO_EXT = new java.util.HashSet<>(java.util.Arrays.asList(
+        "mp3", "m4a", "flac", "wav", "ogg", "opus", "aac", "wma", "webm"));
+    private volatile boolean linkCancelled = false;
+
+    @PluginMethod
+    public void cancelLinkDownload(PluginCall call) {
+        linkCancelled = true;
+        call.resolve();
+    }
+
+    private static class LinkTarget { String name; String url; LinkTarget(String n, String u) { name = n; url = u; } }
+
+    private String httpGetText(String urlStr) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 Playbox");
+        c.setInstanceFollowRedirects(true);
+        InputStream in = c.getInputStream();
+        byte[] bytes = readAll(in);
+        c.disconnect();
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    private String driveFileUrl(String id) {
+        String base = "https://drive.google.com/uc?export=download&id=" + id;
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(base).openConnection();
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 Playbox");
+            if (c.getHeaderField("Content-Disposition") != null) { c.disconnect(); return base; }
+            String html = new String(readAll(c.getInputStream()), StandardCharsets.UTF_8);
+            c.disconnect();
+            Matcher m = Pattern.compile("confirm=([0-9A-Za-z_]+)").matcher(html);
+            if (m.find()) return base + "&confirm=" + m.group(1);
+        } catch (Throwable ignored) { }
+        return base;
+    }
+
+    private List<LinkTarget> listDriveFolder(String folderId) throws Exception {
+        String html = httpGetText("https://drive.google.com/drive/folders/" + folderId);
+        List<LinkTarget> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        Matcher m = Pattern.compile("\\[\"([\\w-]{20,})\",\\[?\"([^\"]+)\"").matcher(html);
+        while (m.find()) {
+            String id = m.group(1), name = m.group(2);
+            if (seen.add(id)) out.add(new LinkTarget(name, driveFileUrl(id)));
+        }
+        return out;
+    }
+
+    private List<LinkTarget> listMediafireFolder(String key) throws Exception {
+        String json = httpGetText("https://www.mediafire.com/api/1.5/folder/get_content.php?folder_key=" + key + "&content_type=files&response_format=json");
+        List<LinkTarget> out = new ArrayList<>();
+        JSONObject root = new JSONObject(json);
+        JSONObject resp = root.optJSONObject("response");
+        JSONObject fc = resp == null ? null : resp.optJSONObject("folder_content");
+        JSONArray files = fc == null ? null : fc.optJSONArray("files");
+        if (files != null) for (int i = 0; i < files.length(); i++) {
+            JSONObject f = files.getJSONObject(i);
+            JSONObject links = f.optJSONObject("links");
+            String link = links == null ? null : links.optString("normal_download", null);
+            if (link != null) out.add(new LinkTarget(f.optString("filename"), link));
+        }
+        return out;
+    }
+
+    private String mediafireDirectLink(String pageUrl) throws Exception {
+        String html = httpGetText(pageUrl);
+        Matcher m = Pattern.compile("href=\"(https://download[0-9]*\\.mediafire\\.com/[^\"]+)\"").matcher(html);
+        return m.find() ? m.group(1) : null;
+    }
+
+    @PluginMethod
+    public void downloadLink(final PluginCall call) {
+        linkCancelled = false;
+        final String url = call.getString("url", "");
+        final String mode = call.getString("mode", "audioOnly"); // audioOnly | keepAll
+        new Thread(() -> {
+            JSObject r = new JSObject();
+            try {
+                List<LinkTarget> targets = new ArrayList<>();
+                if (url.contains("drive.google.com")) {
+                    Matcher fm = Pattern.compile("/folders/([\\w-]+)").matcher(url);
+                    if (fm.find()) targets.addAll(listDriveFolder(fm.group(1)));
+                    else {
+                        Matcher im = Pattern.compile("/file/d/([\\w-]+)").matcher(url);
+                        if (!im.find()) im = Pattern.compile("[?&]id=([\\w-]+)").matcher(url);
+                        if (im.find()) targets.add(new LinkTarget(null, driveFileUrl(im.group(1))));
+                        else throw new Exception("Could not find a file or folder id in that Drive link.");
+                    }
+                } else if (url.contains("mediafire.com")) {
+                    Matcher km = Pattern.compile("mediafire\\.com/folder/(\\w+)").matcher(url);
+                    if (km.find()) targets.addAll(listMediafireFolder(km.group(1)));
+                    else {
+                        String direct = mediafireDirectLink(url);
+                        if (direct == null) throw new Exception("Could not find a direct download link on that MediaFire page.");
+                        targets.add(new LinkTarget(null, direct));
+                    }
+                } else {
+                    targets.add(new LinkTarget(null, url));
+                }
+                if ("audioOnly".equals(mode)) {
+                    List<LinkTarget> filtered = new ArrayList<>();
+                    for (LinkTarget t : targets) if (t.name == null || AUDIO_EXT.contains(ext(t.name))) filtered.add(t);
+                    targets = filtered;
+                }
+                int total = targets.size(), done = 0, kept = 0;
+                for (LinkTarget t : targets) {
+                    if (linkCancelled) break;
+                    JSObject p = new JSObject();
+                    p.put("done", done); p.put("total", total); p.put("label", t.name == null ? "downloading…" : t.name);
+                    notifyListeners("linkProgress", p);
+                    try {
+                        if (saveAudioFromUrl(t.url, t.name, mode)) kept++;
+                    } catch (Throwable ignored) { /* skip this one, keep going */ }
+                    done++;
+                }
+                r.put("total", total); r.put("kept", kept); r.put("cancelled", linkCancelled);
+                call.resolve(r);
+            } catch (Throwable e) {
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        }).start();
+    }
+
+    private static String ext(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? "" : name.substring(dot + 1).toLowerCase();
+    }
+
+    // Downloads one file and, for audio, saves it into Music/Playbox via MediaStore (scoped storage safe).
+    // Non-audio files are only kept when mode is "keepAll" and are placed in Downloads instead.
+    private boolean saveAudioFromUrl(String urlStr, String suggestedName, String mode) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 Playbox");
+        c.setInstanceFollowRedirects(true);
+        if (c.getResponseCode() >= 400) { c.disconnect(); return false; }
+        String name = suggestedName;
+        if (name == null) {
+            String cd = c.getHeaderField("Content-Disposition");
+            if (cd != null) {
+                Matcher m = Pattern.compile("filename\\*?=(?:UTF-8'')?\"?([^\";\\n]+)\"?").matcher(cd);
+                if (m.find()) name = Uri.decode(m.group(1));
+            }
+            if (name == null) { String path = c.getURL().getPath(); name = path.substring(path.lastIndexOf('/') + 1); }
+            if (name == null || name.isEmpty()) name = "file-" + System.currentTimeMillis();
+        }
+        boolean isAudio = AUDIO_EXT.contains(ext(name));
+        if (!isAudio && !"keepAll".equals(mode)) { c.disconnect(); return false; }
+        ContentResolver cr = getContext().getContentResolver();
+        Uri collection = isAudio ? MediaStore.Audio.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, isAudio ? Environment.DIRECTORY_MUSIC + "/Playbox" : Environment.DIRECTORY_DOWNLOADS);
+        Uri dest = cr.insert(collection, v);
+        if (dest == null) { c.disconnect(); return false; }
+        InputStream in = c.getInputStream();
+        OutputStream out = cr.openOutputStream(dest);
+        byte[] buf = new byte[8192]; int n;
+        while ((n = in.read(buf)) > 0) { if (linkCancelled) break; out.write(buf, 0, n); }
+        out.close(); in.close(); c.disconnect();
+        if (linkCancelled) { cr.delete(dest, null, null); return false; }
+        if (!isAudio) { cr.delete(dest, null, null); return false; } // "keepAll" downloaded it, now discard the non-song
+        return true;
     }
 }

@@ -23,8 +23,9 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Looks up missing cover art online (Deezer first, iTunes as fallback) in a foreground service,
@@ -124,7 +125,7 @@ public class ArtService extends Service {
                 if (results.has(k)) continue;
                 JSONObject entry = new JSONObject();
                 try {
-                    String[] hit = lookup(title, artist);
+                    String[] hit = lookup(title, artist, t.optDouble("d", 0), t.optJSONArray("q"));
                     fails = 0;
                     entry.put("cover", "");
                     if (hit != null) {
@@ -132,6 +133,15 @@ public class ArtService extends Service {
                         if (img.length >= 500) {
                             entry.put("cover", Covers.save(covers, Covers.shrink(img)));
                             entry.put("album", hit[1]);
+                        }
+                    }
+                    String yt = t.optString("y");
+                    String[] sizes = { "maxresdefault", "hqdefault" };
+                    for (int n = 0; !yt.isEmpty() && n < sizes.length && entry.optString("cover").isEmpty(); n++) {
+                        try {
+                            byte[] img = Covers.fetch("https://i.ytimg.com/vi/" + yt + "/" + sizes[n] + ".jpg", 10000);
+                            entry.put("cover", Covers.save(covers, Covers.shrink(img)));
+                        } catch (java.io.IOException noThumb) {
                         }
                     }
                 } catch (java.io.IOException io) {
@@ -186,60 +196,61 @@ public class ArtService extends Service {
         return URLEncoder.encode(s, "UTF-8");
     }
 
-    /** Returns {artUrl, album} of the best matching result, or null. Throws IOException on network trouble. */
-    static String[] lookup(String title, String artist) throws Exception {
-        String q = (title + " " + artist).trim();
-        String[] best = null;
-        double bestScore = 0;
-        JSONObject d = new JSONObject(new String(Covers.fetch("https://api.deezer.com/search?q=" + enc(q) + "&limit=8", 8000), StandardCharsets.UTF_8));
-        JSONArray a = d.optJSONArray("data");
-        for (int i = 0; a != null && i < a.length(); i++) {
-            JSONObject r = a.getJSONObject(i);
-            JSONObject alb = r.optJSONObject("album"), art = r.optJSONObject("artist");
-            String url = alb == null ? "" : alb.optString("cover_big", alb.optString("cover_medium", ""));
-            double s = score(title, artist, r.optString("title"), art == null ? "" : art.optString("name"));
-            if (!url.isEmpty() && s > bestScore) { bestScore = s; best = new String[] { url, alb.optString("title", "") }; }
+    /** Returns {artUrl, album} of the best matching result, or null. Mirrors www/artmatch.js. */
+    static String[] lookup(String title, String artist, double dur, JSONArray queries) throws Exception {
+        for (int n = 0; queries != null && n < queries.length(); n++) {
+            String q = enc(queries.getString(n));
+            String[] best = null;
+            int top = 0;
+            JSONObject d = new JSONObject(new String(Covers.fetch("https://api.deezer.com/search?q=" + q + "&limit=8", 8000), StandardCharsets.UTF_8));
+            JSONArray a = d.optJSONArray("data");
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject r = a.getJSONObject(i);
+                JSONObject alb = r.optJSONObject("album"), art = r.optJSONObject("artist");
+                String url = alb == null ? "" : alb.optString("cover_big", alb.optString("cover_medium", ""));
+                int s = score(title, artist, dur, r.optString("title"), art == null ? "" : art.optString("name"), r.optDouble("duration", 0));
+                if (!url.isEmpty() && s > top) { top = s; best = new String[] { url, alb.optString("title", "") }; }
+            }
+            if (best != null) return best;
+            JSONObject it = new JSONObject(new String(Covers.fetch("https://itunes.apple.com/search?term=" + q + "&media=music&entity=song&limit=8", 8000), StandardCharsets.UTF_8));
+            JSONArray b = it.optJSONArray("results");
+            for (int i = 0; b != null && i < b.length(); i++) {
+                JSONObject r = b.getJSONObject(i);
+                String url = r.optString("artworkUrl100", "").replace("100x100bb", "600x600bb");
+                int s = score(title, artist, dur, r.optString("trackName"), r.optString("artistName"), r.optDouble("trackTimeMillis", 0) / 1000);
+                if (!url.isEmpty() && s > top) { top = s; best = new String[] { url, r.optString("collectionName", "") }; }
+            }
+            if (best != null) return best;
         }
-        if (best != null) return best;
-        JSONObject it = new JSONObject(new String(Covers.fetch("https://itunes.apple.com/search?term=" + enc(q) + "&media=music&entity=song&limit=8", 8000), StandardCharsets.UTF_8));
-        JSONArray b = it.optJSONArray("results");
-        for (int i = 0; b != null && i < b.length(); i++) {
-            JSONObject r = b.getJSONObject(i);
-            String url = r.optString("artworkUrl100", "").replace("100x100bb", "600x600bb");
-            double s = score(title, artist, r.optString("trackName"), r.optString("artistName"));
-            if (!url.isEmpty() && s > bestScore) { bestScore = s; best = new String[] { url, r.optString("collectionName", "") }; }
-        }
-        return best;
+        return null;
     }
 
-    private static Set<String> tok(String s) {
-        Set<String> out = new HashSet<>();
-        if (s == null) return out;
-        s = s.replaceAll("\\(.*?\\)|\\[.*?\\]", " ");
-        s = Normalizer.normalize(s.toLowerCase(), Normalizer.Form.NFKD).replaceAll("\\p{M}+", "");
-        for (String t : s.split("[^\\p{L}\\p{N}]+")) if (!t.isEmpty()) out.add(t);
+    private static final String BRACKETS = "\\([^)]*\\)|\\[[^\\]]*\\]|\\{[^}]*\\}|【[^】]*】";
+    private static final String JUNK = "(?i)\\b(official|full|hd|hq|4k|1080p|720p|320 ?kbps|lyrics?|lyrical|video|audio|song|music|visuali[sz]er|remastered|downloaded from)\\b";
+    private static final List<String> WEAK = Arrays.asList("the", "a", "and", "dj", "music", "records", "official", "vevo", "topic", "series", "feat", "ft");
+
+    private static List<String> tok(String s) {
+        List<String> out = new ArrayList<>();
+        s = Normalizer.normalize(s, Normalizer.Form.NFKD).toLowerCase().replaceAll("[\\u0300-\\u036f]", "");
+        for (String t : s.split("[^\\p{L}\\p{M}\\p{N}]+")) if (!t.isEmpty()) out.add(t);
         return out;
     }
 
-    /** 0 means "not the same song". The title must be covered and, when the artist is known, at least one artist word must match. */
-    static double score(String qTitle, String qArtist, String rTitle, String rArtist) {
-        Set<String> qt = tok(qTitle), rt = tok(rTitle);
-        if (qt.isEmpty() || rt.isEmpty()) return 0;
-        int hit = 0;
-        for (String t : qt) if (rt.contains(t)) hit++;
-        double ts = (double) hit / qt.size();
-        if (ts < 0.75) return 0;
-        double s = ts;
-        if (qt.equals(rt)) s += 0.5;
-        Set<String> qa = tok(qArtist);
-        if (!qa.isEmpty()) {
-            Set<String> ra = tok(rArtist);
-            int h = 0;
-            for (String t : qa) if (ra.contains(t)) h++;
-            if (h == 0) return 0;
-            s += 0.5 * h / qa.size();
+    /** 0 means "not the same song": better no cover than a wrong one. */
+    static int score(String title, String artist, double dur, String rTitle, String rArtist, double rDur) {
+        String who = artist.replaceAll("(?i)\\s*-\\s*topic$|vevo$|\\bofficial\\b|<unknown>", "").trim();
+        List<String> src = tok(title + " " + who), rt = tok(rTitle.replaceAll(BRACKETS, " "));
+        if (rt.isEmpty() || !src.containsAll(rt)) return 0;
+        boolean exact = false;
+        for (String p : title.split("\\s+[-–—:]\\s+|\\s*[|｜]\\s*")) {
+            String c = p.replaceAll(BRACKETS, " ").replaceAll(JUNK, " ").replaceAll("(?i)\\b(feat|ft)\\b\\.?.*$", " ");
+            if (tok(c).equals(rt)) exact = true;
         }
-        return s;
+        boolean art = false;
+        for (String t : tok(rArtist)) if (!WEAK.contains(t) && !rt.contains(t) && src.contains(t)) art = true;
+        boolean close = dur > 0 && rDur > 0 && Math.abs(dur - rDur) <= 4;
+        if (!(art && (exact || close || rt.size() > 1)) && !(exact && close)) return 0;
+        return rt.size() + (exact ? 2 : 0) + (art ? 3 : 0) + (close ? 2 : 0);
     }
 
     @Override

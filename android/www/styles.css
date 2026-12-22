@@ -236,7 +236,11 @@ textarea.inp{height:200px;padding:12px 14px;resize:none;margin:8px 0}
 .mp{color:var(--sub);margin:4px 0 8px;line-height:1.45}
 
 /* task + toast */
-#task{position:fixed;left:8px;right:8px;top:calc(var(--top) + 8px);z-index:100;background:#282828;color:#fff;border-radius:10px;padding:12px 14px;box-shadow:0 6px 24px #000a}
+/* Background tasks (scanning / cover-art lookups) no longer overlay the main screen —
+   they only render inside Settings, in #settingsTaskSlot. */
+body>#task{display:none!important}
+#task{background:#282828;color:#fff;border-radius:10px;padding:12px 14px;margin:8px 16px 4px}
+#task.hidden{display:none}
 .task-top{display:flex;align-items:center;gap:10px}.task-top b{flex:1;font-size:14px}
 .bar{height:4px;border-radius:2px;background:#ffffff30;margin:10px 0 6px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--green);transition:width .2s}

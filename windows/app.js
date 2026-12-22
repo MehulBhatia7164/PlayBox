@@ -210,6 +210,7 @@ function startTask(title, total = 0) {
   S.task = t;
   $('#task').classList.remove('hidden');
   $('#taskCancel').classList.remove('hidden');
+  $('#taskClose').classList.add('hidden');
   $('#taskTitle').textContent = title;
   updateTask(t, 0, '');
   return t;
@@ -237,9 +238,11 @@ function endTask(t, msg) {
   $('#taskEta').textContent = '';
   $('#taskLabel').textContent = '';
   $('#taskCancel').classList.add('hidden');
+  $('#taskClose').classList.remove('hidden');
   setTimeout(() => { if (S.task === t) { $('#task').classList.add('hidden'); S.task = null; } }, 3500);
 }
 $('#taskCancel').onclick = () => { if (S.task && !S.task.finished) { S.task.cancel = true; api.cancelTask(S.task.id); } };
+$('#taskClose').onclick = () => { $('#task').classList.add('hidden'); S.task = null; };
 api.onProgress((p) => { const t = S.task; if (t && t.id === p.taskId) updateTask(t, p.done, p.label, p.total); });
 
 /* ================= navigation ================= */
@@ -576,6 +579,7 @@ function songMenu(s) {
     items.push({ label: 'Remove from this playlist', icon: 'trash', danger: true, act: () => { pl.songs = pl.songs.filter((x) => x !== s); refreshLiked(); save(); renderSidebar(); renderMain(); } });
   }
   items.push({ label: 'Find cover art online', act: () => fetchCoverFor(s) });
+  items.push({ label: 'Set cover image…', act: () => chooseCover(s) });
   if (songFile(s)) items.push({ label: 'Show in folder', icon: 'folder', act: () => api.showInFolder(songFile(s).replace(/\//g, '\\')) });
   return items;
 }
@@ -592,16 +596,29 @@ async function locateFile(s) {
   if (!s.duration) { const t = await api.readTags('x' + uid(), [f]); if (t[0]) { s.duration = t[0].duration; if (!s.cover) s.cover = t[0].cover; } }
   save(); renderMain(); toast('File linked');
 }
+// Matched catalogue art first, then the YouTube thumbnail when the file name carries the video id.
+async function artFor(song, r) {
+  if (r && r.art) { const name = await api.fetchArt(r.art); if (name) return name; }
+  const id = ArtMatch.youtubeId(song.path);
+  if (id) for (const url of ArtMatch.thumbs(id)) { const name = await api.fetchArt(url); if (name) return name; }
+  return null;
+}
 async function fetchCoverFor(s) {
   toast('Searching online…');
-  const res = await api.search(`${s.title} ${s.artist}`.trim(), 'single');
-  const r = res.results[0];
-  if (!r || !r.art) return toast(res.error ? 'Can’t reach the internet' : 'No cover art found');
-  const name = await api.fetchArt(r.art);
-  if (!name) return toast('Could not download the art');
-  applyCover(likeKey(s), name, r);
-  save(); renderSidebar(); renderMain(); renderRight(); updatePlayerMeta();
-  toast('Cover art updated');
+  const res = await ArtMatch.find(api, s);
+  const name = await artFor(s, res.r);
+  if (!name) return toast(res.error ? 'Can’t reach the internet' : 'No cover art found. Use “Set cover image…”');
+  applyCover(likeKey(s), name, res.r);
+  save(); renderSidebar(); renderMain(); renderRight(); updatePlayerMeta(); toast('Cover art updated');
+}
+async function chooseCover(s) {
+  const name = await api.pickImage();
+  if (!name) return;
+  const key = likeKey(s);
+  s.cover = name;
+  for (const rel of Object.keys(S.lib.files)) if (likeKey({ path: rel }) === key) S.lib.files[rel].cover = name;
+  for (const pl of S.lib.playlists) for (const x of pl.songs) if (likeKey(x) === key) x.cover = name;
+  save(); renderSidebar(); renderMain(); renderRight(); updatePlayerMeta(); toast('Cover art updated');
 }
 function applyCover(key, name, r) {
   for (const rel of Object.keys(S.lib.files)) { const f = S.lib.files[rel]; if (!f.cover && likeKey({ path: rel }) === key) f.cover = name; }
@@ -778,8 +795,8 @@ async function scanFolder() {
 async function fillMissingArt(silent) {
   if (busy()) { if (!silent) toast('Another job is running'); return; }
   const targets = new Map();
-  for (const rel of Object.keys(S.lib.files)) { const f = S.lib.files[rel]; if (!f.cover) targets.set(norm(f.title + ' ' + f.artist), { title: f.title, artist: f.artist }); }
-  for (const pl of S.lib.playlists) for (const s of pl.songs) if (!s.cover) targets.set(norm(s.title + ' ' + s.artist), { title: s.title, artist: s.artist });
+  for (const rel of Object.keys(S.lib.files)) { const f = S.lib.files[rel]; if (!f.cover) targets.set(norm(f.title + ' ' + f.artist), { title: f.title, artist: f.artist, duration: f.duration, path: rel }); }
+  for (const pl of S.lib.playlists) for (const s of pl.songs) if (!s.cover) targets.set(norm(s.title + ' ' + s.artist), { title: s.title, artist: s.artist, duration: s.duration, path: s.path });
   const list = [...targets.entries()];
   if (!list.length) { if (!silent) toast('Every song already has cover art'); return; }
   const t = startTask('Finding cover art online', list.length);
@@ -787,15 +804,15 @@ async function fillMissingArt(silent) {
   for (let i = 0; i < list.length; i++) {
     if (t.cancel) break;
     const [k, m] = list[i];
-    const res = await api.search(`${m.title} ${m.artist}`.trim(), 'bulk');
-    if (!res.results.length && res.error) { if (++fails >= 3) break; } else fails = 0;
-    const r = pickBest(m.title, res.results);
-    if (r && r.art) {
-      const name = await api.fetchArt(r.art);
+    const res = await ArtMatch.find(api, m);
+    if (!res.r && res.error) { if (++fails >= 3) break; } else fails = 0;
+    const r = res.r;
+    {
+      const name = await artFor(m, r);
       if (name) {
         found++;
-        for (const rel of Object.keys(S.lib.files)) { const f = S.lib.files[rel]; if (!f.cover && norm(f.title + ' ' + f.artist) === k) { f.cover = name; if (!f.album) f.album = r.album || ''; } }
-        for (const pl of S.lib.playlists) for (const s of pl.songs) if (!s.cover && norm(s.title + ' ' + s.artist) === k) { s.cover = name; if (!s.album) s.album = r.album || ''; }
+        for (const rel of Object.keys(S.lib.files)) { const f = S.lib.files[rel]; if (!f.cover && norm(f.title + ' ' + f.artist) === k) { f.cover = name; if (!f.album && r) f.album = r.album || ''; } }
+        for (const pl of S.lib.playlists) for (const s of pl.songs) if (!s.cover && norm(s.title + ' ' + s.artist) === k) { s.cover = name; if (!s.album && r) s.album = r.album || ''; }
       }
     }
     updateTask(t, i + 1, m.title);
@@ -843,8 +860,8 @@ function next(manual) {
   if (!S.order.length) return;
   let p = S.pos + 1;
   if (p >= S.order.length) {
-    if (manual || S.lib.settings.repeat === 'all') { if (S.lib.settings.shuffle) p = buildOrder(Math.floor(Math.random() * S.queue.length)); else p = 0; }
-    else { audio.pause(); audio.currentTime = 0; return; }
+    // the list always starts again at the end
+    p = S.lib.settings.shuffle ? buildOrder(Math.floor(Math.random() * S.queue.length)) : 0;
   }
   playPos(p, 1);
 }
@@ -863,7 +880,7 @@ function toggleShuffle() {
   if (S.order.length) S.pos = buildOrder(S.order[S.pos]);
   updateShuffleBtn(); save(); renderRight();
 }
-function cycleRepeat() { const m = S.lib.settings; m.repeat = m.repeat === 'off' ? 'all' : m.repeat === 'all' ? 'one' : 'off'; updateRepeatBtn(); save(); toast(m.repeat === 'off' ? 'Repeat off' : m.repeat === 'all' ? 'Repeat all' : 'Repeat this song'); }
+function cycleRepeat() { const m = S.lib.settings; m.repeat = m.repeat === 'one' ? 'off' : 'one'; updateRepeatBtn(); save(); toast(m.repeat === 'one' ? 'Repeat this song' : 'Repeat off'); }
 audio.addEventListener('ended', () => { if (S.lib.settings.repeat === 'one') { audio.currentTime = 0; audio.play(); } else next(false); });
 audio.addEventListener('play', updatePlayBtn);
 audio.addEventListener('pause', updatePlayBtn);
@@ -917,15 +934,33 @@ function updatePlayerMeta() {
   $('#pLike').style.visibility = s ? 'visible' : 'hidden';
   updateLikeBtn(); updateSeek();
 }
+const artistCache = new Map();
 function renderRight() {
   const r = $('#right'), s = curSong();
-  if (!s) { r.innerHTML = `<div class="empty"><h3>Nothing playing</h3>Pick a song and it shows up here.</div>`; return; }
-  const upcoming = S.order.slice(S.pos + 1, S.pos + 8).map((qi, k) => ({ s: S.queue[qi], pos: S.pos + 1 + k }));
+  if (!s) { r.innerHTML = `<div class="rp-head"><b>Now playing</b></div><div class="empty"><h3>Nothing playing</h3>Pick a song and it shows up here.</div>`; return; }
+  const rows = [['Artist', s.artist], ['Album', s.album], ['Length', s.duration ? fmtTime(s.duration) : '']].filter((x) => x[1]);
   r.innerHTML = `<div class="rp-head"><b>${esc(s.album || 'Now playing')}</b></div>${coverHTML(s.cover, 'hero')}
     <div class="np-title">${esc(s.title)}</div><div class="np-artist">${esc(s.artist)}</div>
-    ${upcoming.length ? `<h4>Next in queue</h4>${upcoming.map((u) => `<div class="q-item" data-pos="${u.pos}">${coverHTML(u.s.cover, 'sm')}<div class="tt"><div class="t">${esc(u.s.title)}</div><div class="a">${esc(u.s.artist)}</div></div></div>`).join('')}` : ''}`;
+    <div id="npArtist"></div>
+    <div class="np-card"><h4>About this song</h4>${rows.map(([k, v]) => `<div class="np-row"><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+  showArtist(s.artist);
 }
-$('#right').addEventListener('click', (e) => { const q = e.target.closest('.q-item'); if (q) playPos(+q.dataset.pos, 1); });
+async function showArtist(artist) {
+  if (!artist) return;
+  if (!artistCache.has(artist)) artistCache.set(artist, api.artistInfo(artist).catch(() => ({ error: true })));
+  const a = await artistCache.get(artist);
+  if (a && a.error) artistCache.delete(artist); // offline: try again next time
+  const box = $('#npArtist'), cur = curSong();
+  if (!box || !cur || cur.artist !== artist || !a || a.error) return;
+  box.innerHTML = `<div class="np-card np-about">${a.picture ? `<img src="${esc(a.picture)}" alt="">` : ''}<h4>About the artist</h4><b>${esc(a.name)}</b><div class="np-artist">${a.fans.toLocaleString()} fans on Deezer · ${a.albums} releases</div></div>`;
+}
+function toggleRight() {
+  const m = S.lib.settings;
+  m.rightPanel = !m.rightPanel;
+  document.body.classList.toggle('no-right', !m.rightPanel);
+  $('#bQueue').classList.toggle('on', m.rightPanel);
+  save();
+}
 
 /* ================= controls wiring ================= */
 $$('[data-ic]').forEach((el) => { el.innerHTML = ic(el.dataset.ic, el.dataset.size ? +el.dataset.size : 24); });
@@ -935,19 +970,20 @@ $('#bPrev').onclick = prev;
 $('#bShuffle').onclick = toggleShuffle;
 $('#bRepeat').onclick = cycleRepeat;
 $('#pLike').onclick = () => { const s = curSong(); if (s) toggleLike(s); };
-$('#bQueue').onclick = () => { S.lib.settings.rightPanel = !S.lib.settings.rightPanel; document.body.classList.toggle('no-right', !S.lib.settings.rightPanel); $('#bQueue').classList.toggle('on', S.lib.settings.rightPanel); save(); };
+$('#bQueue').onclick = toggleRight;
 const seek = $('#seek');
 seek.addEventListener('input', () => { S.seeking = true; setRange(seek, seek.value / 10); const d = audio.duration || 0; $('#tCur').textContent = fmtTime((seek.value / 1000) * d); });
 seek.addEventListener('change', () => { const d = audio.duration || 0; if (d) audio.currentTime = (seek.value / 1000) * d; S.seeking = false; });
 const vol = $('#vol');
-let lastVol = 0.8;
+let lastVol = 0.8, volPos = 0.8;
 function setVolume(v) {
-  v = Math.max(0, Math.min(1, v)); audio.volume = v; vol.value = v * 100; setRange(vol, v * 100);
+  v = Math.max(0, Math.min(1, v)); volPos = v; audio.volume = v * v; // squared so each step is audible
+  vol.value = v * 100; setRange(vol, v * 100);
   $('#bMute').innerHTML = ic(v === 0 ? 'mute' : 'volume', 20);
   S.lib.settings.volume = v; save();
 }
 vol.oninput = () => setVolume(vol.value / 100);
-$('#bMute').onclick = () => { if (audio.volume > 0) { lastVol = audio.volume; setVolume(0); } else setVolume(lastVol || 0.8); };
+$('#bMute').onclick = () => { if (volPos > 0) { lastVol = volPos; setVolume(0); } else setVolume(lastVol || 0.8); };
 $('#btnBack').onclick = goBack;
 $('#btnFwd').onclick = goFwd;
 $('#btnHome').onclick = () => nav({ type: 'home' });
@@ -965,6 +1001,7 @@ function appMenu(e) {
     { label: 'Rescan music folder', act: scanFolder },
     { label: 'Find missing cover art online', act: () => fillMissingArt(false) },
     { sep: true },
+    { label: 'Add songs from a link…', icon: 'download', act: openLinkDownloadModal },
     { label: 'Playlist storage folder (cloud sync)…', act: async () => { await api.saveLib(S.lib); if (await api.setDataDir()) location.reload(); } },
     { label: light ? 'Switch to dark theme' : 'Switch to light theme', act: () => { S.lib.settings.theme = light ? 'dark' : 'light'; applyTheme(); save(); } },
     { label: S.lib.settings.autoArt ? 'Turn off automatic cover art' : 'Turn on automatic cover art', act: () => { S.lib.settings.autoArt = !S.lib.settings.autoArt; save(); toast('Automatic cover art ' + (S.lib.settings.autoArt ? 'on' : 'off')); } },
@@ -973,6 +1010,31 @@ function appMenu(e) {
 }
 $('#btnMenu').onclick = appMenu;
 $('#btnAvatar').onclick = appMenu;
+/* ---------- paste-a-link bulk downloader (Google Drive / MediaFire / direct links) ---------- */
+function openLinkDownloadModal() {
+  if (!musicFolder()) { toast('Choose your music folder first'); return; }
+  openModal(`<div class="modal">
+    <div class="mh"><h2>Add songs from a link</h2><button class="ib" data-close>${ic('close', 20)}</button></div>
+    <div class="linkdl-body">
+      <p>Paste Google Drive, MediaFire, or direct download links, one per line. Folders and their subfolders are checked. Up to 6 files download at once.</p>
+      <textarea id="linkdlUrl" rows="5" spellcheck="false" placeholder="https://...&#10;https://..."></textarea>
+      <button class="pill primary" id="linkdlGo" style="margin-top:14px">${ic('download', 18)}Download</button>
+    </div>
+  </div>`);
+  $('#linkdlGo').onclick = async () => {
+    const url = $('#linkdlUrl').value.trim();
+    if (!url) return;
+    const mode = 'audioOnly';
+    closeModal();
+    const t = startTask('Downloading from link', 0);
+    const res = await api.linkDownload(t.id, url, mode, musicFolder());
+    if (!res.ok) { endTask(t, 'Failed: ' + res.error); return; }
+    const extra = (res.existing ? ` · ${res.existing} already there` : '') + (res.failed ? ` · ${res.failed} failed` : '');
+    endTask(t, res.cancelled ? 'Cancelled' : `Added ${res.kept} song${res.kept === 1 ? '' : 's'}${extra}`);
+    if (res.failed) toast(res.firstError);
+    if (res.kept) scanFolder();
+  };
+}
 function applyTheme() { document.documentElement.dataset.theme = S.lib.settings.theme; }
 function showKeys() {
   const k = [['Space', 'Play / pause'], ['← / →', 'Previous / next song'], ['Shift + ← / →', 'Seek 10 seconds'], ['↑ / ↓', 'Volume'], ['M', 'Mute'], ['S', 'Shuffle'], ['R', 'Repeat'], ['L', 'Like current song'], ['Ctrl + F', 'Search'], ['Ctrl + N', 'New playlist'], ['Esc', 'Close popups / clear search']];
@@ -997,8 +1059,8 @@ document.addEventListener('keydown', (e) => {
   if (k === ' ') { e.preventDefault(); togglePlay(); }
   else if (k === 'ArrowRight') { e.preventDefault(); e.shiftKey ? (audio.currentTime += 10) : next(true); }
   else if (k === 'ArrowLeft') { e.preventDefault(); e.shiftKey ? (audio.currentTime -= 10) : prev(); }
-  else if (k === 'ArrowUp') { e.preventDefault(); setVolume(audio.volume + 0.05); }
-  else if (k === 'ArrowDown') { e.preventDefault(); setVolume(audio.volume - 0.05); }
+  else if (k === 'ArrowUp') { e.preventDefault(); setVolume(volPos + 0.05); }
+  else if (k === 'ArrowDown') { e.preventDefault(); setVolume(volPos - 0.05); }
   else if (c === 'KeyM') $('#bMute').click();
   else if (c === 'KeyS') toggleShuffle();
   else if (c === 'KeyR') cycleRepeat();
@@ -1016,6 +1078,7 @@ async function init() {
   S.lib = Object.assign(base, saved || {});
   S.lib.settings = Object.assign(defaultLib().settings, (saved && saved.settings) || {});
   if (!S.lib.playlists.find((p) => p.id === 'liked')) S.lib.playlists.unshift(defaultLib().playlists[0]);
+  if (S.lib.settings.repeat === 'all') S.lib.settings.repeat = 'off'; // old setting
   applyTheme(); applySidebarWidth();
   document.body.classList.toggle('no-right', !S.lib.settings.rightPanel);
   $('#bQueue').classList.toggle('on', S.lib.settings.rightPanel);

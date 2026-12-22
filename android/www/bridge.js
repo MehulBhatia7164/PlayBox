@@ -67,6 +67,8 @@
     P.addListener('progress', (p) => progressCbs.forEach((cb) => cb(p)));
     P.addListener('media', (m) => mediaCbs.forEach((cb) => cb(m.action)));
     P.addListener('art', (p) => artCbs.forEach((cb) => cb(p)));
+    const linkProgressCbs = [];
+    P.addListener('linkProgress', (p) => linkProgressCbs.forEach((cb) => cb(p)));
     const http = async (url) => (await P.http({ url })).text;
     window.playbox = {
       native: true,
@@ -94,6 +96,9 @@
         const f = await pickFile('image/*'); if (!f) return null;
         try { return (await P.saveCover({ data: await readB64(f), ext: (f.name.split('.').pop() || 'jpg').toLowerCase() })).name; } catch { return null; }
       },
+      onLinkProgress: (cb) => linkProgressCbs.push(cb),
+      downloadLink: async (url, mode) => { try { return await P.downloadLink({ url, mode }); } catch (e) { return { error: String((e && e.message) || e) }; } },
+      cancelLinkDownload: () => { try { P.cancelLinkDownload(); } catch {} },
       exportPlaylist: async (pl, readCover) => {
         const covers = {};
         const names = new Set([pl.icon, ...pl.songs.map((s) => s.cover)].filter((n) => n && !/^https?:/.test(n)));
@@ -139,6 +144,7 @@
     search: async (q) => ({ results: [], error: 'offline demo' }),
     fetchArt: async () => null, pickImage: async () => svgCover(150, 200, '♪'),
     pickFolder: async () => ({ rel: 'emulated/0/Music', name: 'Music' }),
-    exportPlaylist: async () => true, importPlaylist: async () => null
+    exportPlaylist: async () => true, importPlaylist: async () => null,
+    onLinkProgress: () => {}, downloadLink: async () => ({ error: 'Not available in the browser preview' }), cancelLinkDownload: () => {}
   };
 })();

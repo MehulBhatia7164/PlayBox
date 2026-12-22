@@ -1,8 +1,9 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const mm = require('music-metadata');
+const { downloadFromLink } = require('./lib/linkdl');
 
 const AUDIO_EXT = new Set(['.mp3', '.m4a', '.flac', '.wav', '.ogg', '.opus', '.aac', '.wma', '.webm']);
 const AUDIO_FILTER = [{ name: 'Audio files', extensions: ['mp3', 'm4a', 'flac', 'wav', 'ogg', 'opus', 'aac', 'wma', 'webm'] }];
@@ -66,6 +67,9 @@ function createWindow() {
   win.webContents.on('preload-error', (e, p, err) => dialog.showErrorBox('Preload error', String(err && err.stack || err)));
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i'))) win.webContents.toggleDevTools();
+  });
+  win.webContents.on('context-menu', (e, p) => {
+    if (p.isEditable) Menu.buildFromTemplate([{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }]).popup({ window: win });
   });
   win.loadFile('index.html');
   win.on('closed', () => { win = null; });
@@ -138,6 +142,14 @@ async function walk(dir, out) {
     else if (AUDIO_EXT.has(path.extname(ent.name).toLowerCase())) out.push(p);
   }
 }
+// An image with the same name as the song, in the same folder.
+function sideCover(file) {
+  const stem = file.slice(0, file.length - path.extname(file).length);
+  for (const ext of ['.jpg', '.jpeg', '.png', '.webp']) {
+    try { return saveCoverBuf(fs.readFileSync(stem + ext), ext); } catch {}
+  }
+  return null;
+}
 async function readTags(file) {
   let title = path.basename(file, path.extname(file));
   let artist = '', album = '', duration = 0, cover = null, mtime = 0;
@@ -151,6 +163,7 @@ async function readTags(file) {
     const pic = mm.selectCover(m.common.picture);
     if (pic && pic.data) cover = saveCoverBuf(Buffer.from(pic.data), pic.format);
   } catch {}
+  if (!cover) cover = sideCover(file);
   return { title, artist, album, duration, cover, mtime };
 }
 function send(channel, payload) { if (win && !win.isDestroyed()) win.webContents.send(channel, payload); }
@@ -255,8 +268,39 @@ ipcMain.handle('meta:art', async (e, url) => {
   } catch { return null; }
 });
 
+/* ---------- "About the artist" (Deezer) ---------- */
+ipcMain.handle('meta:artist', async (e, full) => {
+  const key = (s) => String(s).normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const first = String(full).split(/,|&|;|\/| feat\.? | ft\.? | x /i)[0];
+  try {
+    for (const name of new Set([full, first].map((n) => n.trim()).filter(Boolean))) {
+      const r = await fetchTimeout(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=5`);
+      const hit = ((await r.json()).data || []).find((a) => key(a.name) === key(name));
+      if (hit) return { name: hit.name, picture: hit.picture_big, fans: hit.nb_fan || 0, albums: hit.nb_album || 0 };
+    }
+    return null;
+  } catch { return { error: true }; }
+});
+
 /* ---------- playlist export / import ---------- */
 const safeName = (s) => String(s || 'playlist').replace(/[^\w\- ]+/g, '').trim() || 'playlist';
+/* ---------- paste-a-link bulk downloader ---------- */
+ipcMain.handle('linkdl:run', async (e, { taskId, url, mode, folder }) => {
+  try {
+    fs.mkdirSync(folder, { recursive: true });
+    const result = await downloadFromLink(
+      url, folder, mode,
+      () => cancelled.has(taskId),
+      (ev) => send('progress', { taskId, done: ev.done, total: ev.total, label: ev.label })
+    );
+    cancelled.delete(taskId);
+    return { ok: true, ...result };
+  } catch (err) {
+    cancelled.delete(taskId);
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
 ipcMain.handle('playlist:export', async (e, pl) => {
   const r = await dialog.showSaveDialog(win, {
     defaultPath: `${safeName(pl.name)}.playbox.json`,
